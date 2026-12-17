@@ -35,7 +35,7 @@ class MainActivity : ComponentActivity() {
         val sharedLink = if (intent?.action == Intent.ACTION_SEND) intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty() else ""
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
-                PCGamesHome(sharedLink, ::downloadFile, ::openStorePage)
+                PCGamesHome(sharedLink, { url -> downloadFile(this, url) }, ::openStorePage)
             }
         }
     }
