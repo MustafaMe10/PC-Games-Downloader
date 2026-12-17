@@ -35,24 +35,22 @@ class MainActivity : ComponentActivity() {
         val sharedLink = if (intent?.action == Intent.ACTION_SEND) intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty() else ""
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
-                PCGamesHome(sharedLink, { url -> downloadFile(this, url) }, ::openStorePage)
+                PCGamesHome(sharedLink) { url -> downloadFile(this, url) }
             }
         }
-    }
-
-    private fun openStorePage(appId: Int) {
-        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://store.steampowered.com/app/$appId/")))
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PCGamesHome(initialLink: String, onDownload: (String) -> Unit, onOpenStore: (Int) -> Unit) {
+private fun PCGamesHome(initialLink: String, onDownload: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
     var link by remember { mutableStateOf(initialLink) }
     var games by remember { mutableStateOf<List<SteamGame>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf("Search Steam games or paste an authorized HTTPS file link.") }
+    var message by remember { mutableStateOf("Search the Steam catalog, then add an authorized direct file link to download.") }
+    var selectedGame by remember { mutableStateOf<SteamGame?>(null) }
+    var gameDownloadLink by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
 
     suspend fun searchGames() {
@@ -73,7 +71,7 @@ private fun PCGamesHome(initialLink: String, onDownload: (String) -> Unit, onOpe
                     }
                 }
             }
-            message = if (games.isEmpty()) "No results found." else "Steam catalog results · information only"
+            message = if (games.isEmpty()) "No results found." else "Choose a game and add a direct download URL."
         } catch (_: Exception) {
             message = "Search failed. Check your internet connection and retry."
         } finally {
@@ -117,18 +115,28 @@ private fun PCGamesHome(initialLink: String, onDownload: (String) -> Unit, onOpe
             }
             items(games) { game ->
                 Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(14.dp)) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(game.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Text("Steam App ID: ${game.id}", style = MaterialTheme.typography.bodySmall)
-                        Text("Catalog information only; SteamDB does not host game files.", style = MaterialTheme.typography.bodySmall)
-                        TextButton(onClick = { onOpenStore(game.id) }) { Text("Open official Steam page") }
+                        Text("A direct game-file source is required; SteamDB does not host game files.", style = MaterialTheme.typography.bodySmall)
+                        Button(
+                            onClick = {
+                                selectedGame = game
+                                gameDownloadLink = ""
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.CloudDownload, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Download files")
+                        }
                     }
                 }
             }
             item {
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
                 Text("Direct file download", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text("Use an HTTPS link to a file you are authorized to download.")
+                Text("Paste an HTTPS link to a file you are authorized to download.")
                 OutlinedTextField(
                     value = link,
                     onValueChange = { link = it },
@@ -151,6 +159,37 @@ private fun PCGamesHome(initialLink: String, onDownload: (String) -> Unit, onOpe
                 )
             }
         }
+    }
+
+    selectedGame?.let { game ->
+        AlertDialog(
+            onDismissRequest = { selectedGame = null },
+            title = { Text("Download ${game.name}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Enter a direct HTTPS link to the Windows game files from a source that permits downloading them. The Steam App ID alone cannot provide the files.")
+                    OutlinedTextField(
+                        value = gameDownloadLink,
+                        onValueChange = { gameDownloadLink = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Direct file URL") },
+                        minLines = 2
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onDownload(gameDownloadLink.trim())
+                        selectedGame = null
+                    },
+                    enabled = gameDownloadLink.trim().startsWith("https://", ignoreCase = true)
+                ) { Text("Start download") }
+            },
+            dismissButton = {
+                TextButton(onClick = { selectedGame = null }) { Text("Cancel") }
+            }
+        )
     }
 }
 
